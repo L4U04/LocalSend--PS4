@@ -1,0 +1,41 @@
+name: Build LocalSend PS4 PKG
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-ps4-pkg:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang, LLD and OpenSSL 1.1 compat
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld make curl tar
+          mkdir -p deps/openssl11
+          curl -fsSL -o libssl1.1.deb http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2_amd64.deb
+          dpkg -x libssl1.1.deb deps/openssl11
+
+      - name: Download OpenOrbis PS4 Toolchain
+        run: |
+          mkdir -p "$HOME/OpenOrbis-PS4-Toolchain"
+          curl -fsSL -L -o oo.tar.gz https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.3/v0.5.3.tar.gz
+          tar -xzf oo.tar.gz -C "$HOME/OpenOrbis-PS4-Toolchain" --strip-components=1 || tar -xzf oo.tar.gz -C "$HOME/OpenOrbis-PS4-Toolchain"
+          chmod +x "$HOME/OpenOrbis-PS4-Toolchain/bin/linux/"*
+
+      - name: Build PS4 Homebrew PKG
+        env:
+          OO_PS4_TOOLCHAIN: ${{ runner.home }}/OpenOrbis-PS4-Toolchain
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+        run: |
+          export LD_LIBRARY_PATH="$PWD/deps/openssl11/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          make all
+
+      - name: Upload PS4 PKG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalSend-PS4-PKG
+          path: dist/*.pkg
